@@ -30,7 +30,13 @@ private:
     Index* findIndex(int field, bool needOrder);
     bool matches(int row, Condition c);
     vector<int> fullScan(Condition c);
+    vector<int> allRows();
+    vector<int> findRows(Condition c, string& method);
+    int compareKeys(int field, string a, string b);
+    bool checkValue(int field, string value, string& error);
     void mergeSort(vector<int>& rows, int field, bool ascending);
+    void merge(vector<int>& rows, int left, int middle, int right, int field, bool ascending);
+    void mergeSortPart(vector<int>& rows, int left, int right, int field, bool ascending);
 
 public:
     Database(RecordStore* s);
