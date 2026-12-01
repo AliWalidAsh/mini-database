@@ -399,3 +399,53 @@ vector<int> AVLIndex::getMax()
         current = current->right;
     return current->rows;
 }
+
+int AVLIndex::countNodes(AVLNode* node)
+{
+    if (node == nullptr)
+        return 0;
+    return 1 + countNodes(node->left) + countNodes(node->right);
+}
+
+int AVLIndex::countNodes()
+{
+    return countNodes(root);
+}
+
+int AVLIndex::countKeys()
+{
+    return countNodes(root);
+}
+
+int AVLIndex::getHeight()
+{
+    return height(root);
+}
+
+// draws the tree on its side: the root is on the left, the right child is above
+// and the left child below. each level is 6 spaces more to the right
+void AVLIndex::draw(AVLNode* node, int depth)
+{
+    if (node == nullptr)
+        return;
+
+    draw(node->right, depth + 1);
+    for (int i = 0; i < depth; i++)
+        cout << "      ";
+    cout << node->key << " (" << node->rows.size() << ")" << endl;
+    draw(node->left, depth + 1);
+}
+
+void AVLIndex::printInfo()
+{
+    int nodes = countNodes(root);
+    cout << "AVL index, height " << getHeight() << ", " << nodes << " nodes" << endl;
+
+    // 31 nodes is a full tree of height 5, more than that doesn't fit on the screen
+    if (nodes == 0)
+        cout << "(the tree is empty)" << endl;
+    else if (nodes <= 31)
+        draw(root, 0);
+    else
+        cout << "(too big to draw, more than 31 nodes)" << endl;
+}
