@@ -1,1 +1,278 @@
 #include "AVLIndex.h"
+#include <iostream>
+#include <algorithm>
+
+// we started from the AVL Trees.cpp code from the lecture and changed it:
+// - keys are strings so it works for any field, compare() decides the order
+// - many records can have the same value, so instead of skipping duplicates
+//   one node keeps all their row numbers in a vector
+// - a node is only deleted when its last row is removed
+
+AVLIndex::AVLIndex(int f, bool number)
+{
+    root = nullptr;
+    field = f;
+    isNumber = number;
+}
+
+AVLIndex::~AVLIndex()
+{
+    destroy(root);
+}
+
+void AVLIndex::destroy(AVLNode* node)
+{
+    if (node == nullptr)
+        return;
+    destroy(node->left);
+    destroy(node->right);
+    delete node;
+}
+
+// number fields have to be compared as numbers, as strings "100" < "9"
+int AVLIndex::compare(string a, string b)
+{
+    if (isNumber)
+    {
+        double x = stod(a);
+        double y = stod(b);
+        if (x < y)
+            return -1;
+        if (x > y)
+            return 1;
+        return 0;
+    }
+
+    if (a < b)
+        return -1;
+    if (a > b)
+        return 1;
+    return 0;
+}
+
+int AVLIndex::height(AVLNode* node)
+{
+    if (node == nullptr)
+        return 0;
+    return node->height;
+}
+
+int AVLIndex::getBalance(AVLNode* node)
+{
+    if (node == nullptr)
+        return 0;
+    return height(node->left) - height(node->right);
+}
+
+AVLNode* AVLIndex::rotateRight(AVLNode* y)
+{
+    AVLNode* x = y->left;
+    AVLNode* T2 = x->right;
+
+    x->right = y;
+    y->left = T2;
+
+    y->height = 1 + max(height(y->left), height(y->right));
+    x->height = 1 + max(height(x->left), height(x->right));
+    return x;
+}
+
+AVLNode* AVLIndex::rotateLeft(AVLNode* x)
+{
+    AVLNode* y = x->right;
+    AVLNode* T2 = y->left;
+
+    y->left = x;
+    x->right = T2;
+
+    x->height = 1 + max(height(x->left), height(x->right));
+    y->height = 1 + max(height(y->left), height(y->right));
+    return y;
+}
+
+// the 4 cases from the lecture. we check the child's balance instead of
+// comparing keys (like the lecture's delete does) so insert and delete can share it
+AVLNode* AVLIndex::balance(AVLNode* node)
+{
+    node->height = 1 + max(height(node->left), height(node->right));
+    int b = getBalance(node);
+
+    // left left
+    if (b > 1 && getBalance(node->left) >= 0)
+        return rotateRight(node);
+
+    // left right
+    if (b > 1 && getBalance(node->left) < 0)
+    {
+        node->left = rotateLeft(node->left);
+        return rotateRight(node);
+    }
+
+    // right right
+    if (b < -1 && getBalance(node->right) <= 0)
+        return rotateLeft(node);
+
+    // right left
+    if (b < -1 && getBalance(node->right) > 0)
+    {
+        node->right = rotateRight(node->right);
+        return rotateLeft(node);
+    }
+
+    return node;
+}
+
+AVLNode* AVLIndex::insert(AVLNode* node, string key, int row)
+{
+    if (node == nullptr)
+    {
+        AVLNode* n = new AVLNode;
+        n->key = key;
+        n->rows.push_back(row);
+        n->left = nullptr;
+        n->right = nullptr;
+        n->height = 1;
+        return n;
+    }
+
+    int c = compare(key, node->key);
+    if (c < 0)
+        node->left = insert(node->left, key, row);
+    else if (c > 0)
+        node->right = insert(node->right, key, row);
+    else
+    {
+        // same value, the tree shape doesn't change
+        node->rows.push_back(row);
+        return node;
+    }
+
+    return balance(node);
+}
+
+AVLNode* AVLIndex::minNode(AVLNode* node)
+{
+    AVLNode* current = node;
+    while (current->left != nullptr)
+        current = current->left;
+    return current;
+}
+
+// deletes the whole node with this key (same steps as the lecture)
+AVLNode* AVLIndex::deleteNode(AVLNode* node, string key)
+{
+    if (node == nullptr)
+        return node;
+
+    int c = compare(key, node->key);
+    if (c < 0)
+        node->left = deleteNode(node->left, key);
+    else if (c > 0)
+        node->right = deleteNode(node->right, key);
+    else
+    {
+        if (node->left == nullptr || node->right == nullptr)
+        {
+            AVLNode* temp;
+            if (node->left != nullptr)
+                temp = node->left;
+            else
+                temp = node->right;
+
+            if (temp == nullptr)
+            {
+                temp = node;
+                node = nullptr;
+            }
+            else
+                *node = *temp;
+            delete temp;
+        }
+        else
+        {
+            // copy the rows too, not only the key, or they get lost
+            AVLNode* temp = minNode(node->right);
+            node->key = temp->key;
+            node->rows = temp->rows;
+            node->right = deleteNode(node->right, temp->key);
+        }
+    }
+
+    if (node == nullptr)
+        return node;
+
+    return balance(node);
+}
+
+// takes one row out of its node, and only deletes the node if it has no rows left
+AVLNode* AVLIndex::removeRow(AVLNode* node, string key, int row)
+{
+    AVLNode* current = node;
+    while (current != nullptr)
+    {
+        int c = compare(key, current->key);
+        if (c == 0)
+            break;
+        if (c < 0)
+            current = current->left;
+        else
+            current = current->right;
+    }
+    if (current == nullptr)
+        return node;
+
+    for (int i = 0; i < (int)current->rows.size(); i++)
+    {
+        if (current->rows[i] == row)
+        {
+            current->rows.erase(current->rows.begin() + i);
+            break;
+        }
+    }
+
+    if (current->rows.size() == 0)
+        return deleteNode(node, key);
+    return node;
+}
+
+string AVLIndex::getKind()
+{
+    return "AVL";
+}
+
+int AVLIndex::getField()
+{
+    return field;
+}
+
+void AVLIndex::add(string key, int row)
+{
+    root = insert(root, key, row);
+}
+
+void AVLIndex::remove(string key, int row)
+{
+    root = removeRow(root, key, row);
+}
+
+vector<int> AVLIndex::findEqual(string key)
+{
+    AVLNode* current = root;
+    while (current != nullptr)
+    {
+        int c = compare(key, current->key);
+        if (c == 0)
+            return current->rows;
+        if (c < 0)
+            current = current->left;
+        else
+            current = current->right;
+    }
+    vector<int> none;
+    return none;
+}
+
+bool AVLIndex::supportsOrder()
+{
+    return true;
+}

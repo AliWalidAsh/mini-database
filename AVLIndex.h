@@ -10,7 +10,6 @@ using namespace std;
 struct AVLNode
 {
     string key;
-    double number;    // used when the field is a number
     vector<int> rows;
     AVLNode* left;
     AVLNode* right;
@@ -32,8 +31,17 @@ private:
     AVLNode* rotateLeft(AVLNode* x);
     AVLNode* insert(AVLNode* node, string key, int row);
     AVLNode* removeRow(AVLNode* node, string key, int row);
+    AVLNode* deleteNode(AVLNode* node, string key);
+    AVLNode* minNode(AVLNode* node);
+    AVLNode* balance(AVLNode* node);
     int compare(string a, string b);
     void destroy(AVLNode* node);
+
+    void collectRange(AVLNode* node, string low, string high, vector<int>& result);
+    void inorder(AVLNode* node, bool ascending, vector<int>& result);
+    void firstK(AVLNode* node, int k, bool highest, vector<int>& result);
+    int countNodes(AVLNode* node);
+    void draw(AVLNode* node, int depth);
 
 public:
     AVLIndex(int f, bool number);
