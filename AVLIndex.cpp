@@ -29,10 +29,32 @@ void AVLIndex::destroy(AVLNode* node)
     delete node;
 }
 
+// true if s is a number like 12, -3 or 4.5, so stod() never gets something it can't read
+bool looksLikeNumber(string s)
+{
+    if (s.length() == 0)
+        return false;
+    int start = 0;
+    if (s[0] == '-')
+        start = 1;
+    if (start == (int)s.length())
+        return false;
+    bool dot = false;
+    for (int i = start; i < (int)s.length(); i++)
+    {
+        if (s[i] == '.' && !dot)
+            dot = true;
+        else if (s[i] < '0' || s[i] > '9')
+            return false;
+    }
+    return true;
+}
+
 // number fields have to be compared as numbers, as strings "100" < "9"
 int AVLIndex::compare(string a, string b)
 {
-    if (isNumber)
+    // if a number field has an empty or broken value we fall back to comparing text
+    if (isNumber && looksLikeNumber(a) && looksLikeNumber(b))
     {
         double x = stod(a);
         double y = stod(b);
@@ -275,4 +297,105 @@ vector<int> AVLIndex::findEqual(string key)
 bool AVLIndex::supportsOrder()
 {
     return true;
+}
+
+// we skip a whole subtree when it can't have anything in the range,
+// so we don't visit every node like a full scan would
+void AVLIndex::collectRange(AVLNode* node, string low, string high, vector<int>& result)
+{
+    if (node == nullptr)
+        return;
+
+    if (compare(low, node->key) < 0)
+        collectRange(node->left, low, high, result);
+
+    if (compare(low, node->key) <= 0 && compare(node->key, high) <= 0)
+    {
+        for (int i = 0; i < (int)node->rows.size(); i++)
+            result.push_back(node->rows[i]);
+    }
+
+    if (compare(node->key, high) < 0)
+        collectRange(node->right, low, high, result);
+}
+
+vector<int> AVLIndex::findRange(string low, string high)
+{
+    vector<int> result;
+    collectRange(root, low, high, result);
+    return result;
+}
+
+// in-order gives the values small to big, so for descending we just go right first
+void AVLIndex::inorder(AVLNode* node, bool ascending, vector<int>& result)
+{
+    if (node == nullptr)
+        return;
+
+    if (ascending)
+        inorder(node->left, ascending, result);
+    else
+        inorder(node->right, ascending, result);
+
+    for (int i = 0; i < (int)node->rows.size(); i++)
+        result.push_back(node->rows[i]);
+
+    if (ascending)
+        inorder(node->right, ascending, result);
+    else
+        inorder(node->left, ascending, result);
+}
+
+vector<int> AVLIndex::getSorted(bool ascending)
+{
+    vector<int> result;
+    inorder(root, ascending, result);
+    return result;
+}
+
+// same as inorder but it stops once we have k rows
+void AVLIndex::firstK(AVLNode* node, int k, bool highest, vector<int>& result)
+{
+    if (node == nullptr || (int)result.size() >= k)
+        return;
+
+    if (highest)
+        firstK(node->right, k, highest, result);
+    else
+        firstK(node->left, k, highest, result);
+
+    for (int i = 0; i < (int)node->rows.size() && (int)result.size() < k; i++)
+        result.push_back(node->rows[i]);
+
+    if (highest)
+        firstK(node->left, k, highest, result);
+    else
+        firstK(node->right, k, highest, result);
+}
+
+vector<int> AVLIndex::getFirstK(int k, bool highest)
+{
+    vector<int> result;
+    firstK(root, k, highest, result);
+    return result;
+}
+
+vector<int> AVLIndex::getMin()
+{
+    vector<int> none;
+    if (root == nullptr)
+        return none;
+    return minNode(root)->rows;
+}
+
+vector<int> AVLIndex::getMax()
+{
+    vector<int> none;
+    if (root == nullptr)
+        return none;
+
+    AVLNode* current = root;
+    while (current->right != nullptr)
+        current = current->right;
+    return current->rows;
 }
