@@ -574,3 +574,40 @@ Result Database::run(Query q)
 
     return r;
 }
+
+// runs the same query many times with the indexes and then with no indexes.
+// we hide the indexes by moving them out of the vector for a moment,
+// so it is the exact same run() code both times and only the method changes
+void Database::bench(Query q, int times)
+{
+    Result check = run(q);
+    if (check.error != "")
+    {
+        cout << "Error: " << check.error << endl;
+        return;
+    }
+
+    chrono::steady_clock::time_point start = chrono::steady_clock::now();
+    for (int i = 0; i < times; i++)
+        run(q);
+    chrono::steady_clock::time_point end = chrono::steady_clock::now();
+    double withIndex = chrono::duration_cast<chrono::microseconds>(end - start).count();
+
+    vector<Index*> saved = indexes;
+    indexes.clear();
+    start = chrono::steady_clock::now();
+    for (int i = 0; i < times; i++)
+        run(q);
+    end = chrono::steady_clock::now();
+    indexes = saved;
+    double scan = chrono::duration_cast<chrono::microseconds>(end - start).count();
+
+    cout << "Ran it " << times << " times each way (" << check.rows.size() << " rows in the result)" << endl;
+    cout << "  with index (" << check.method << "): " << withIndex << " us total, "
+         << withIndex / times << " us per query" << endl;
+    cout << "  full scan: " << scan << " us total, " << scan / times << " us per query" << endl;
+    if (withIndex > 0)
+        cout << "  speed-up: " << scan / withIndex << "x" << endl;
+    else
+        cout << "  speed-up: too fast to measure with the index" << endl;
+}
