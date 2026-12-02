@@ -335,3 +335,242 @@ void Database::mergeSort(vector<int>& rows, int field, bool ascending)
     mergeSortPart(rows, 0, (int)rows.size() - 1, field, ascending);
 }
 
+// ---------- running queries ----------
+
+// rows that match one condition, using an index if there is a good one
+vector<int> Database::findRows(Condition c, string& method)
+{
+    string name = store->getSchema().names[c.field];
+
+    if (c.op == "=")
+    {
+        Index* index = findIndex(c.field, false);
+        if (index != nullptr)
+        {
+            method = index->getKind() + " index on " + name;
+            return index->findEqual(store->makeKey(c.field, c.value));
+        }
+    }
+    else
+    {
+        // < <= > >= : ask the AVL tree for a range from its min or up to its max,
+        // then matches() drops the value itself for < and >
+        Index* index = findIndex(c.field, true);
+        if (index != nullptr && index->countKeys() > 0)
+        {
+            string value = store->makeKey(c.field, c.value);
+            string low = value;
+            string high = value;
+            if (c.op == "<" || c.op == "<=")
+                low = store->getKey(index->getMin()[0], c.field);
+            else
+                high = store->getKey(index->getMax()[0], c.field);
+
+            vector<int> result;
+            if (compareKeys(c.field, low, high) <= 0)
+            {
+                vector<int> found = index->findRange(low, high);
+                for (int i = 0; i < (int)found.size(); i++)
+                {
+                    if (matches(found[i], c))
+                        result.push_back(found[i]);
+                }
+            }
+            method = "AVL index on " + name;
+            return result;
+        }
+    }
+
+    method = "full scan (no index on " + name + " for this)";
+    return fullScan(c);
+}
+
+Result Database::run(Query q)
+{
+    Result r;
+    r.isStats = false;
+    r.count = 0;
+    r.average = 0;
+    r.error = "";
+    r.method = "";
+
+    Schema& schema = store->getSchema();
+    int fieldCount = schema.names.size();
+
+    if (q.type == "FIND" || q.type == "STATS")
+    {
+        if (q.hasCond1 && !checkValue(q.cond1.field, q.cond1.value, r.error))
+            return r;
+        if (q.hasCond2 && !checkValue(q.cond2.field, q.cond2.value, r.error))
+            return r;
+        if (q.type == "STATS" && (q.field < 0 || q.field >= fieldCount || !schema.isNumber[q.field]))
+        {
+            r.error = "STATS needs a number field";
+            return r;
+        }
+
+        if (!q.hasCond1)
+        {
+            r.rows = allRows();
+            r.method = "all records";
+        }
+        else if (!q.hasCond2)
+        {
+            r.rows = findRows(q.cond1, r.method);
+        }
+        else
+        {
+            // two conditions: use the one that has an index to get a few rows,
+            // then check the other condition only on those rows
+            Condition first = q.cond1;
+            Condition second = q.cond2;
+            bool firstHasIndex = findIndex(first.field, first.op != "=") != nullptr;
+            bool secondHasIndex = findIndex(second.field, second.op != "=") != nullptr;
+            if (!firstHasIndex && secondHasIndex)
+            {
+                first = q.cond2;
+                second = q.cond1;
+            }
+
+            vector<int> found = findRows(first, r.method);
+            for (int i = 0; i < (int)found.size(); i++)
+            {
+                if (matches(found[i], second))
+                    r.rows.push_back(found[i]);
+            }
+            r.method += ", then checked " + schema.names[second.field] + " on " + to_string(found.size()) + " rows";
+        }
+
+        if (q.type == "STATS")
+        {
+            r.isStats = true;
+            r.count = r.rows.size();
+            double total = 0;
+            for (int i = 0; i < r.count; i++)
+            {
+                string value = store->getKey(r.rows[i], q.field);
+                if (isNumberText(value))
+                    total += stod(value);
+            }
+            if (r.count > 0)
+                r.average = total / r.count;
+        }
+        return r;
+    }
+
+    if (q.field < 0 || q.field >= fieldCount)
+    {
+        r.error = "there is no such field";
+        return r;
+    }
+    string name = schema.names[q.field];
+    Index* index = findIndex(q.field, true);
+
+    if (q.type == "RANGE")
+    {
+        if (!schema.isNumber[q.field])
+        {
+            r.error = "RANGE needs a number field, " + name + " is text";
+            return r;
+        }
+        if (!checkValue(q.field, q.low, r.error) || !checkValue(q.field, q.high, r.error))
+            return r;
+        if (stod(q.low) > stod(q.high))
+        {
+            r.error = "the low value is bigger than the high value";
+            return r;
+        }
+
+        string low = store->makeKey(q.field, q.low);
+        string high = store->makeKey(q.field, q.high);
+        if (index != nullptr)
+        {
+            r.rows = index->findRange(low, high);
+            r.method = "AVL index on " + name;
+        }
+        else
+        {
+            vector<int> all = allRows();
+            for (int i = 0; i < (int)all.size(); i++)
+            {
+                string key = store->getKey(all[i], q.field);
+                if (compareKeys(q.field, key, low) >= 0 && compareKeys(q.field, key, high) <= 0)
+                    r.rows.push_back(all[i]);
+            }
+            mergeSort(r.rows, q.field, true);
+            r.method = "full scan + merge sort (no AVL index on " + name + ")";
+        }
+    }
+    else if (q.type == "SORT" || q.type == "TOP" || q.type == "BOTTOM")
+    {
+        bool ascending = q.ascending;
+        if (q.type == "TOP")
+            ascending = false;
+        if (q.type == "BOTTOM")
+            ascending = true;
+
+        if (q.type != "SORT" && q.k < 1)
+        {
+            r.error = "k has to be 1 or more";
+            return r;
+        }
+
+        if (index != nullptr)
+        {
+            if (q.k > 0)
+                r.rows = index->getFirstK(q.k, !ascending);
+            else
+                r.rows = index->getSorted(ascending);
+            r.method = "AVL index on " + name;
+        }
+        else
+        {
+            r.rows = allRows();
+            mergeSort(r.rows, q.field, ascending);
+            if (q.k > 0 && q.k < (int)r.rows.size())
+                r.rows.resize(q.k);
+            r.method = "full scan + merge sort (no AVL index on " + name + ")";
+        }
+    }
+    else if (q.type == "MIN" || q.type == "MAX")
+    {
+        if (index != nullptr)
+        {
+            if (q.type == "MIN")
+                r.rows = index->getMin();
+            else
+                r.rows = index->getMax();
+            r.method = "AVL index on " + name;
+        }
+        else
+        {
+            // one pass to find the best value, keeping every row that ties with it
+            vector<int> all = allRows();
+            for (int i = 0; i < (int)all.size(); i++)
+            {
+                if (r.rows.size() == 0)
+                {
+                    r.rows.push_back(all[i]);
+                    continue;
+                }
+                int c = compareKeys(q.field, store->getKey(all[i], q.field), store->getKey(r.rows[0], q.field));
+                if (q.type == "MAX")
+                    c = -c;
+                if (c < 0)
+                {
+                    r.rows.clear();
+                    r.rows.push_back(all[i]);
+                }
+                else if (c == 0)
+                    r.rows.push_back(all[i]);
+            }
+            r.method = "full scan (no AVL index on " + name + ")";
+        }
+    }
+    else
+    {
+        r.error = q.type + " is not a query";
+    }
+
+    return r;
+}
