@@ -278,3 +278,60 @@ bool Database::deleteRecord(string id, string& error)
     store->deleteRow(row);
     return true;
 }
+
+// ---------- merge sort (we can't use std::sort) ----------
+
+void Database::merge(vector<int>& rows, int left, int middle, int right, int field, bool ascending)
+{
+    vector<int> temp;
+    int i = left;
+    int j = middle + 1;
+
+    while (i <= middle && j <= right)
+    {
+        int r = compareKeys(field, store->getKey(rows[i], field), store->getKey(rows[j], field));
+        if (!ascending)
+            r = -r;
+        // <= keeps equal values in the order they were, so the sort is stable
+        if (r <= 0)
+        {
+            temp.push_back(rows[i]);
+            i++;
+        }
+        else
+        {
+            temp.push_back(rows[j]);
+            j++;
+        }
+    }
+    while (i <= middle)
+    {
+        temp.push_back(rows[i]);
+        i++;
+    }
+    while (j <= right)
+    {
+        temp.push_back(rows[j]);
+        j++;
+    }
+
+    for (int k = 0; k < (int)temp.size(); k++)
+        rows[left + k] = temp[k];
+}
+
+void Database::mergeSortPart(vector<int>& rows, int left, int right, int field, bool ascending)
+{
+    if (left >= right)
+        return;
+    int middle = (left + right) / 2;
+    mergeSortPart(rows, left, middle, field, ascending);
+    mergeSortPart(rows, middle + 1, right, field, ascending);
+    merge(rows, left, middle, right, field, ascending);
+}
+
+// merge sort because it is always O(n log n), even when the data is already sorted
+void Database::mergeSort(vector<int>& rows, int field, bool ascending)
+{
+    mergeSortPart(rows, 0, (int)rows.size() - 1, field, ascending);
+}
+
