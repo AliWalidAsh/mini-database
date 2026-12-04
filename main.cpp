@@ -28,21 +28,52 @@ OVERVIEW
       +----> ResultPrinter (table and method used)
 
                      Index (abstract)
+       getKind, getField, add, remove, findEqual, supportsOrder,
+       findRange, getSorted, getFirstK, getMin, getMax,
+       countKeys, printInfo
                     /                \
             HashIndex                AVLIndex
        exact match only       exact match and ordered questions
        chaining hash table    AVL tree, one node per value
+       supportsOrder = false  supportsOrder = true
+
+  Only Database::createIndex knows the two real classes, everything else uses
+  Index*. Every node (hash or AVL) holds one value and the list of all the row
+  numbers that have it, so many records with the same value are fine.
+
+  Operations an index can't do well: a hash table has no order, so a range, a
+  sort, top/bottom k, min and max can't be answered by a HashIndex without
+  looking at every key anyway. We kept these functions in the ADT so every
+  index has the same interface, but HashIndex returns false from supportsOrder()
+  and the Database never asks it those questions. It looks for an index that
+  supportsOrder(), and if there is none it does a full scan (plus our merge sort
+  when the result has to be in order). So the code that uses an index never
+  checks which kind it is.
 
 WHERE EACH FEATURE LIVES
   F1 dataset                      data/
   F2 add, update, delete, save    RecordStore, Record
   F3 abstract index               Index.h
   F4 hash index                   HashIndex
-  F5 AVL index                    AVLIndex
-  F6 create/drop indexes, choose  Database
-  F7 commands                     CommandParser, Shell, Database::run
+  F5 AVL index                    AVLIndex (insert, deleteNode, balance and the four
+                                  rotations, findRange, getSorted, getFirstK, getMin,
+                                  getMax, getHeight, countNodes, draw, printInfo)
+  F6 create/drop indexes, choose  Database (createIndex, dropIndex, listIndexes,
+                                  showTree, addRecord, updateRecord, deleteRecord,
+                                  findIndex)
+  F7 commands                     CommandParser, Shell, Database::run, findRows,
+                                  mergeSort
   F8 result table                 ResultPrinter
-  F9 benchmark                    Database::bench
+  F9 benchmark                    Database::bench, the BENCH command
+
+MEASURING THE INDEXES (F9)
+  BENCH runs the same query 1000 times with the indexes and 1000 times with
+  the indexes moved out of the way, so both go through the same run() code and
+  only the method changes. Printing is not timed. On our laptop (493 records,
+  no optimization):  FIND name = pikachu with a hash index ~200x faster,
+  RANGE speed 100 105 with an AVL index ~35x, SORT speed ASC with an AVL index
+  ~500-800x. The full numbers and why they come out like that are in the
+  comment above Database::bench.
 
 HOW A QUERY PICKS ITS METHOD
   =                           hash index, else AVL index, else full scan
@@ -94,6 +125,26 @@ LIMITATIONS
 AI USAGE LOG
     Claude: Wrote data samples, sample commands, and a draft of this comment.
         https://claude.ai/share/2ca6a607-94a7-4cba-a117-fe837578e815
+
+    ChatGPT (free, aliwalid@aucegypt.edu), one thread:
+        https://chatgpt.com/share/6b0fecbf-09a8-83e9-8c1e-6b48d53bdcd9
+    1. Asked if, in the lecture's AVL deleteNode for a node with two children,
+       copying only the key is enough when our nodes also hold a vector of ints.
+       Used: copy the vector too. Changed: our vector is the row numbers, so
+       AVLIndex::deleteNode() copies the key and the rows from the in-order
+       successor.
+    2. Asked for a short recursive function to print a small binary tree so you
+       can see its shape. Used: printing it sideways (right subtree, node, left
+       subtree, indent by depth). Changed: AVLIndex::draw() uses a depth counter
+       instead of its default-argument spaces, no blank lines between nodes,
+       shows how many rows each value has, and printInfo() only draws it for
+       31 nodes or fewer.
+    3. Asked how to time a piece of code in microseconds with chrono when
+       running the same search about 1000 times. Used: steady_clock::now()
+       before and after the loop, duration_cast<microseconds> and count().
+       Changed: we wrote the time_point type instead of auto, and
+       Database::bench() times the whole run() once with the indexes and once
+       without them, then prints the total, the time per query and the speed-up.
 */
 
 #include <iostream>

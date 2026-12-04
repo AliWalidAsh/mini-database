@@ -576,13 +576,14 @@ Result Database::run(Query q)
     return r;
 }
 
-// BENCH results (1000 runs each, on our dataset):
-// measured on a Linux cloud machine, g++ -std=c++17 with no optimization, us per query:
+// BENCH results (1000 runs each, 493 records):
+// measured on our laptop (Windows 10, MinGW g++ -std=c++17, no optimization), us per query:
 //                              with index   full scan   speed-up
-//   FIND name = pikachu (hash)      0.59        112        ~190x
-//   RANGE speed 100 105 (AVL)       6.3         236         ~37x
-//   SORT speed ASC (AVL)            4.7        ~2000       ~420x
-// (493 records. times change between machines, run BENCH again on ours)
+//   FIND name = pikachu (hash)      4.9         989        ~200x
+//   RANGE speed 100 105 (AVL)      63          2202         ~35x
+//   SORT speed ASC (AVL)           30         15632        ~520x
+// (a second run gave 211x, 32x and 832x. the hash and range ones stay close, the SORT
+//  one moves a lot because 30 us with the index is so small that a few us change it)
 //
 // What to expect and why:
 // - FIND with = on a hash index: the lookup itself doesn't grow with the number of
