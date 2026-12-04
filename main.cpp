@@ -92,6 +92,8 @@ LIMITATIONS
   - BENCH times depend on the machine and the build settings.
 
 AI USAGE LOG
+    Claude: Wrote data samples, sample commands, and a draft of this comment.
+        https://claude.ai/share/2ca6a607-94a7-4cba-a117-fe837578e815
 */
 
 #include <iostream>
