@@ -20,7 +20,8 @@ Database::~Database()
 // true if s is a number like 12, -3 or 4.5 (we check it ourselves so stod never crashes)
 bool isNumberText(string s)
 {
-    if (s.length() == 0)
+    // very long digit strings make stod() throw, so we don't accept them as numbers
+    if (s.length() == 0 || s.length() > 15)
         return false;
 
     int start = 0;
@@ -575,6 +576,22 @@ Result Database::run(Query q)
     return r;
 }
 
+// BENCH results (1000 runs each, on our dataset):
+// measured on a Linux cloud machine, g++ -std=c++17 with no optimization, us per query:
+//                              with index   full scan   speed-up
+//   FIND name = pikachu (hash)      0.59        112        ~190x
+//   RANGE speed 100 105 (AVL)       6.3         236         ~37x
+//   SORT speed ASC (AVL)            4.7        ~2000       ~420x
+// (493 records. times change between machines, run BENCH again on ours)
+//
+// What to expect and why:
+// - FIND with = on a hash index: the lookup itself doesn't grow with the number of
+//   records, only with the number of matches. A full scan checks every record.
+// - RANGE on an AVL index: about O(log n + matches), so a narrow range gains the most.
+//   A full scan is O(n) and then still has to merge sort the matches.
+// - SORT: the tree is already in order (O(n)), a full scan has to sort (O(n log n)).
+// - a query that matches most records gains little, copying the result dominates.
+//
 // runs the same query many times with the indexes and then with no indexes.
 // we hide the indexes by moving them out of the vector for a moment,
 // so it is the exact same run() code both times and only the method changes

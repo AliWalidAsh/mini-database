@@ -17,6 +17,7 @@ private:
     CommandParser parser;
     ResultPrinter printer;
     string dataFile;
+    int runDepth;       // how many RUN files are inside each other right now
 
     bool runLine(string line, bool fromFile);   // false when the user types EXIT
     void runFile(string fileName);

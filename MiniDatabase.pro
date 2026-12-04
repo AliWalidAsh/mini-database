@@ -25,3 +25,14 @@ HEADERS += \
     CommandParser.h \
     ResultPrinter.h \
     Shell.h
+
+DESTDIR = $$OUT_PWD
+
+CONFIG += file_copies
+COPIES += datafiles commandfiles
+
+datafiles.files = $$files($$PWD/data/*)
+datafiles.path = $$OUT_PWD/data
+
+commandfiles.files = $$files($$PWD/commands/*)
+commandfiles.path = $$OUT_PWD/commands

@@ -1,0 +1,51 @@
+# run with: RUN commands/sample_commands.txt
+HELP
+FIELDS
+
+# without indexes: full scans
+FIND type1 = fire AND speed > 90
+TOP 5 attack
+
+# indexes
+CREATE INDEX HASH type1
+CREATE INDEX HASH name
+CREATE INDEX AVL speed
+CREATE INDEX AVL generation
+INDEXES
+TREE generation
+
+# queries
+FIND name = pikachu
+FIND type1 = fire AND speed > 90
+RANGE speed 100 110
+SORT speed DESC LIMIT 10
+BOTTOM 5 speed
+MIN speed
+MAX speed
+SORT height ASC LIMIT 5
+STATS total WHERE type1 = water
+
+# record changes, the indexes follow
+ADD 494,testmon,fire,none,4,50,50,50,50,50,200,450,10,100
+FIND name = testmon
+MAX speed
+UPDATE 494 speed = 1
+MIN speed
+GET 494
+DELETE 494
+FIND name = testmon
+
+# benchmarks
+BENCH FIND name = pikachu
+BENCH RANGE speed 100 105
+BENCH SORT speed ASC
+
+DROP INDEX HASH name
+INDEXES
+
+# wrong commands, each gives an error
+FLY pikachu
+FIND colour = red
+RANGE name 1 5
+TOP zero attack
+ADD 1,duplicate,fire,none,1,1,1,1,1,1,1,6,1,1
